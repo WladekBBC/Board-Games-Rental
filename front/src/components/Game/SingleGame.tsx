@@ -12,8 +12,8 @@ import { Perms } from '@/interfaces/perms'
 import { RentalForm } from "../Rental/RentalForm"
 import { QueueButton } from "../Rental/QueueButton"
 import { DialogModal } from "../Helpers/DialogModal"
-import ErrorField from "../Messages/ErrorField"
 import { GameForm } from "./GameForm"
+import { useMessage } from "@/contexts/MessageContext"
 
 type GameProp = {
     game: IGame
@@ -25,13 +25,13 @@ export const SingleGame = ({ game, actions, displayFullDescription}: GameProp) =
     const { language } = useLang()
     const { deleteGame } = useGames()
     const { permissions } = useAuth()
+    const { showError } = useMessage()
     const [showRentalModal, setShowRentalModal] = useState(false)
     const [editingGame, setEditingGame] = useState<boolean>(false)
     const [isProcessing, setIsProcessing] = useState(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [showFullDescriptionModal, setShowFullDescriptionModal] = useState(false);
     const [isGamesPage, setIsGamesPage] = useState(false)
-    const [ error, setError ] = useState<string>()
     const { games } = useGames();
     const descriptionMaxLength = 255;
 
@@ -44,15 +44,6 @@ export const SingleGame = ({ game, actions, displayFullDescription}: GameProp) =
         deleteGame(id)
         setIsProcessing(false)
         setShowDeleteConfirm(false)
-    }
-
-    /**
-     * Handle error message
-     * @param {string} errorMessage - Error message
-     */
-    const handleError = (errorMessage: string) =>{
-        setError(errorMessage);
-        setTimeout(() => setError(undefined), 5000);
     }
 
     /**
@@ -163,10 +154,9 @@ export const SingleGame = ({ game, actions, displayFullDescription}: GameProp) =
             />
 
             <DialogModal show={showRentalModal} title={language.addRent} onClose={() => setShowRentalModal(false)}>
-                <ErrorField error={error}/>
                 <RentalForm
                     gameId={game.id}
-                    handleError={handleError}
+                    handleError={showError}
                     handleSuccess={handleSuccess}
                 />
             </DialogModal>

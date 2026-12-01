@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LanguageContext";
 import { useRentals } from "@/contexts/RentalsContext";
+import { useMessage } from "@/contexts/MessageContext";
 
 type QueueButtonProps = {
   gameId: number;
@@ -24,18 +25,10 @@ export const QueueButton = ({
   const { language } = useLang();
   const { queueAction, onQueueJoined, onQueueUpdated, onAutoRented } =
     useRentals();
+  const { showSuccess, showError } = useMessage();
   const [inQueue, setInQueue] = useState(false);
   const [position, setPosition] = useState<number | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [message, setMessage] = useState<{
-    text: string;
-    type: "success" | "error";
-  } | null>(null);
-
-  const showMessage = useCallback((text: string, type: "success" | "error") => {
-    setMessage({ text, type });
-    setTimeout(() => setMessage(null), 4000);
-  }, []);
 
   // Check queue status on mount
   useEffect(() => {
@@ -71,7 +64,7 @@ export const QueueButton = ({
     const unsubscribeAutoRent = onAutoRented(gameId, () => {
       setInQueue(false);
       setPosition(null);
-      showMessage(language.autoRented, "success");
+      showSuccess(language.autoRented);
       onAutoRent?.();
     });
 
@@ -80,7 +73,7 @@ export const QueueButton = ({
       unsubscribeUpdate();
       unsubscribeAutoRent();
     };
-  }, [JWT, gameId, queueAction, language.autoRented, onAutoRent, showMessage]);
+  }, [JWT, gameId, onQueueJoined, onQueueUpdated, onAutoRented, language.autoRented, onAutoRent, showSuccess]);
 
   const handleJoinQueue = () => {
     if (isProcessing) return;
@@ -93,15 +86,11 @@ export const QueueButton = ({
         if (res?.status === 200) {
           setInQueue(true);
           setPosition(res.position ?? null);
-          showMessage(language.queueJoined, "success");
+          showSuccess(language.queueJoined);
           onQueueJoin?.();
         } else {
-          showMessage(res?.message ?? language.queueError, "error");
+          showError(res?.message ?? language.queueError);
         }
-      },
-      () => {
-        setIsProcessing(false);
-        showMessage(language.queueError, "error");
       },
     );
   };
@@ -117,15 +106,11 @@ export const QueueButton = ({
         if (res?.status === 200) {
           setInQueue(false);
           setPosition(null);
-          showMessage(language.queueLeft, "success");
+          showSuccess(language.queueLeft);
           onQueueLeave?.();
         } else {
-          showMessage(res?.message ?? language.queueError, "error");
+          showError(res?.message ?? language.queueError);
         }
-      },
-      () => {
-        setIsProcessing(false);
-        showMessage(language.queueError, "error");
       },
     );
   };
@@ -134,45 +119,29 @@ export const QueueButton = ({
   if (quantity > 0) return null;
 
   return (
-    <div className="space-y-2">
-      {message && (
-        <div
-          className={`text-sm ${message.type === "error" ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400"}`}
-        >
-          {message.text}
-        </div>
-      )}
-
+    <>
       {!inQueue ? (
         <button
           onClick={handleJoinQueue}
           disabled={isProcessing}
-          className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 disabled:opacity-50"
+          className="px-3 py-1 bg-orange-100 text-orange-600 rounded hover:bg-orange-200 dark:bg-orange-900 dark:text-orange-300 dark:hover:bg-orange-800 disabled:opacity-50"
         >
           {isProcessing ? language.gameAdding : language.joinQueue}
         </button>
       ) : (
-        <div className="space-y-2">
-          <div className="bg-orange-50 dark:bg-orange-900/30 border border-orange-200 dark:border-orange-800 rounded-lg p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-orange-800 dark:text-orange-200">
-                {language.inQueue}
-              </span>
-              <span className="text-lg font-bold text-orange-600 dark:text-orange-400">
-                {language.position}: {position}
-              </span>
-            </div>
-          </div>
-
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-orange-600 dark:text-orange-400">
+            {language.position}: {position}
+          </span>
           <button
             onClick={handleLeaveQueue}
             disabled={isProcessing}
-            className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-gray-600 hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50"
+            className="px-3 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600 disabled:opacity-50"
           >
             {isProcessing ? language.gameAdding : language.leaveQueue}
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 };

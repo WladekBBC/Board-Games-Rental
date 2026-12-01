@@ -1,7 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LanguageContext";
 import { useState } from "react";
-import ErrorField from "../Messages/ErrorField";
+import { useMessage } from "@/contexts/MessageContext";
 
 type LoginFormType = {
   isRegister?: boolean
@@ -10,23 +10,21 @@ type LoginFormType = {
 export const LoginForm = ({isRegister}: LoginFormType) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string>();
   const [loading, setLoading] = useState<boolean>(false);
 
   const { signIn, register } = useAuth();
   const { language } = useLang();
+  const { showError } = useMessage();
 
   const validate = () =>{
-    setError('');
-
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-      setError(language.invalidEmail);
+      showError(language.invalidEmail);
       return false;
     }
 
     if (password.length < 6) {
-      setError(language.passwordTooShort);
+      showError(language.passwordTooShort);
       return false;
     }
 
@@ -50,9 +48,9 @@ export const LoginForm = ({isRegister}: LoginFormType) => {
       }
     } catch (err) {
       if (err instanceof Error && err.cause === 400) {
-        setError(isRegister ? language.userAlreadyExists : language.loginError)
+        showError(isRegister ? language.userAlreadyExists : language.loginError)
       } else {
-        setError(language.serverError)
+        showError(language.serverError)
       }
     } finally {
       setLoading(false)
@@ -95,8 +93,6 @@ export const LoginForm = ({isRegister}: LoginFormType) => {
           />
         </div>
       </div>
-
-      <ErrorField error={error} />
 
       <div className="space-y-4">
         <button

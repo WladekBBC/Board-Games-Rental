@@ -1,114 +1,158 @@
-'use client'
+"use client";
 
-import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from 'react'
-import { IRental } from '@/interfaces/rental'
-import { RentalsContextType, SortConfig, SearchType } from '@/types/rentalContext'
-import { Method, request } from '@/interfaces/api'
-import { useAuth } from './AuthContext'
-import { io, Socket } from 'socket.io-client'
-import { getWsUrl } from '@/lib/env'
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  ReactNode,
+  useCallback,
+  useRef,
+} from "react";
+import { IRental } from "@/interfaces/rental";
+import {
+  RentalsContextType,
+  SortConfig,
+  SearchType,
+} from "@/types/rentalContext";
+import { Method, request } from "@/interfaces/api";
+import { useAuth } from "./AuthContext";
+import { io, Socket } from "socket.io-client";
+import { getWsUrl } from "@/lib/env";
 
-const RentalsContext = createContext<RentalsContextType | undefined>(undefined)
+const RentalsContext = createContext<RentalsContextType | undefined>(undefined);
 
 export function RentalsProvider({ children }: { children: ReactNode }) {
-  const socketRef = useRef<Socket | null>(null)
-  const [rentals, setRentals] = useState<IRental[]>([])
+  const socketRef = useRef<Socket | null>(null);
+  const [rentals, setRentals] = useState<IRental[]>([]);
   const [loading, setLoading] = useState(true);
-  const [sortConfig, setSortConfig] = useState<SortConfig>({ key: 'rentedAt', direction: 'desc' })
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchType, setSearchType] = useState<SearchType>('title')
+  const [sortConfig, setSortConfig] = useState<SortConfig>({
+    key: "rentedAt",
+    direction: "desc",
+  });
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchType, setSearchType] = useState<SearchType>("title");
 
-  const { JWT } = useAuth()
+  const { JWT } = useAuth();
 
   const getAllRentals = useCallback(() => {
-    setLoading(true)
+    setLoading(true);
     request<IRental[]>("rental", Method.GET)
       .then((res) => setRentals(res))
-      .finally(() => setLoading(false))
-  }, [])
+      .finally(() => setLoading(false));
+  }, []);
 
   const filteredAndSortedRentals = [...rentals]
-    .filter(rental => {
+    .filter((rental) => {
       if (!searchQuery) return true;
 
       const searchLower = searchQuery.toLowerCase();
 
       switch (searchType) {
-        case 'index':
+        case "index":
           return rental.index.toLowerCase().includes(searchLower);
-        case 'title':
+        case "title":
           return rental.game.title.toLowerCase().includes(searchLower);
-        case 'date': {
+        case "date": {
           const rentDate = new Date(rental.rentedAt).toLocaleDateString();
-          const returnDate = rental.returnedAt ? new Date(rental.returnedAt).toLocaleDateString() : '';
-          return rentDate.includes(searchLower) || returnDate.includes(searchLower);
+          const returnDate = rental.returnedAt
+            ? new Date(rental.returnedAt).toLocaleDateString()
+            : "";
+          return (
+            rentDate.includes(searchLower) || returnDate.includes(searchLower)
+          );
         }
         default:
           return true;
       }
     })
     .sort((a: IRental, b) => {
-      if (sortConfig.key === 'title') {
-        return sortConfig.direction === 'asc'
+      if (sortConfig.key === "title") {
+        return sortConfig.direction === "asc"
           ? a.game.title.localeCompare(b.game.title)
           : b.game.title.localeCompare(a.game.title);
       }
 
-      if (sortConfig.key === 'rentedAt') {
-        return sortConfig.direction === 'asc'
+      if (sortConfig.key === "rentedAt") {
+        return sortConfig.direction === "asc"
           ? new Date(a.rentedAt).getTime() - new Date(b.rentedAt).getTime()
           : new Date(b.rentedAt).getTime() - new Date(a.rentedAt).getTime();
       }
 
-      return sortConfig.direction === 'asc'
+      return sortConfig.direction === "asc"
         ? a.index.localeCompare(b.index)
         : b.index.localeCompare(a.index);
     });
 
   useEffect(() => {
     if (!JWT) {
-      setRentals([])
-      setLoading(false)
-      return
+      setRentals([]);
+      setLoading(false);
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      return;
+    }
+
+    // Clean up any existing socket before creating a new one
+    if (socketRef.current) {
+      socketRef.current.disconnect();
+      socketRef.current = null;
     }
 
     const socket = io(`${getWsUrl()}/rentals`, {
       transports: ["websocket"],
       autoConnect: true,
+      reconnection: true,
       reconnectionDelay: 2500,
       reconnectionAttempts: 10,
       auth: {
         token: JWT,
       },
-    })
+    });
 
-    socket.on("connect", getAllRentals)
-    socket.on("reconnect", getAllRentals)
-    socket.on('rentalCreated', (rental: IRental) => {
+    socket.on("connect", () => {
+      console.log("[WebSocket] Connected to rentals namespace");
+      getAllRentals();
+    });
+
+    socket.on("connect_error", (error) => {
+      console.error("[WebSocket] Connection error:", error.message);
+      setLoading(false);
+    });
+
+    socket.on("reconnect", () => {
+      console.log("[WebSocket] Reconnected");
+      getAllRentals();
+    });
+
+    socket.on("rentalCreated", (rental: IRental) => {
       setRentals((prev) =>
         prev.some((existing) => existing.id === rental.id)
           ? prev
           : [...prev, rental],
-      )
-    })
-    socket.on('rentalStatusChanged', (rental: IRental) => {
-      setRentals((prev) => prev.map((r) => r.id === rental.id ? rental : r))
-    })
-    socket.on('rentalDeleted', (id: number) => {
-      setRentals((prev) => prev.filter((r) => r.id !== id))
-    })
+      );
+    });
+    socket.on("rentalStatusChanged", (rental: IRental) => {
+      setRentals((prev) => prev.map((r) => (r.id === rental.id ? rental : r)));
+    });
+    socket.on("rentalDeleted", (id: number) => {
+      setRentals((prev) => prev.filter((r) => r.id !== id));
+    });
 
-    socketRef.current = socket
+    socketRef.current = socket;
 
     return () => {
-      socket.off("connect", getAllRentals)
-      socket.off("reconnect", getAllRentals)
-      socket.off("rentalCreated")
-      socket.off("rentalStatusChanged")
-      socket.off("rentalDeleted")
-      socket.disconnect()
-      socketRef.current = null
-    }
+      socket.off("connect");
+      socket.off("connect_error");
+      socket.off("reconnect");
+      socket.off("rentalCreated");
+      socket.off("rentalStatusChanged");
+      socket.off("rentalDeleted");
+      socket.disconnect();
+      socketRef.current = null;
+    };
   }, [JWT, getAllRentals]);
 
   const rentalAction = (
@@ -117,21 +161,26 @@ export function RentalsProvider({ children }: { children: ReactNode }) {
     handleSuccess: () => void,
     handleError: (error: Error) => void,
   ) => {
-    const socket = socketRef.current
+    const socket = socketRef.current;
     if (!socket) {
-      handleError(new Error("Socket not connected"))
-      return
+      handleError(new Error("Socket not connected"));
+      return;
     }
 
-    socket.emit(action, data)
-    socket.once(`${action}Status`, (res: { status?: number; message?: string }) => {
-      if (res?.status === 200) {
-        handleSuccess()
-      } else {
-        handleError(new Error(res?.message ?? "Request failed", { cause: res?.status }))
-      }
-    })
-  }
+    socket.emit(action, data);
+    socket.once(
+      `${action}Status`,
+      (res: { status?: number; message?: string }) => {
+        if (res?.status === 200) {
+          handleSuccess();
+        } else {
+          handleError(
+            new Error(res?.message ?? "Request failed", { cause: res?.status }),
+          );
+        }
+      },
+    );
+  };
 
   const queueAction = (
     action: "getQueueStatus" | "joinQueue" | "leaveQueue",
@@ -139,82 +188,98 @@ export function RentalsProvider({ children }: { children: ReactNode }) {
     handleSuccess: (res: any) => void,
     handleError?: (error: Error) => void,
   ) => {
-    const socket = socketRef.current
+    const socket = socketRef.current;
     if (!socket) {
-      handleError?.(new Error("Socket not connected"))
-      return
+      handleError?.(new Error("Socket not connected"));
+      return;
     }
 
     const statusEvent =
-      action === "joinQueue" ? "joinQueueStatus" :
-      action === "leaveQueue" ? "leaveQueueStatus" :
-      "queueStatus"
+      action === "joinQueue"
+        ? "joinQueueStatus"
+        : action === "leaveQueue"
+          ? "leaveQueueStatus"
+          : "queueStatus";
 
-    socket.emit(action, data)
+    socket.emit(action, data);
     socket.once(statusEvent, (res: any) => {
-      handleSuccess(res)
-    })
-  }
+      handleSuccess(res);
+    });
+  };
 
-  const onQueueJoined = useCallback((gameId: number, handler: (data: { position: number }) => void) => {
-    const socket = socketRef.current
-    if (!socket) return () => {}
+  const onQueueJoined = useCallback(
+    (gameId: number, handler: (data: { position: number }) => void) => {
+      const socket = socketRef.current;
+      if (!socket) return () => {};
 
-    const listener = (data: { position: number; gameId: number }) => {
-      if (data.gameId === gameId) handler(data)
-    }
-    socket.on('queueJoined', listener)
-    return () => { socket.off('queueJoined', listener) }
-  }, [])
+      const listener = (data: { position: number; gameId: number }) => {
+        if (data.gameId === gameId) handler(data);
+      };
+      socket.on("queueJoined", listener);
+      return () => {
+        socket.off("queueJoined", listener);
+      };
+    },
+    [],
+  );
 
-  const onQueueUpdated = useCallback((gameId: number, handler: (data: { position: number }) => void) => {
-    const socket = socketRef.current
-    if (!socket) return () => {}
+  const onQueueUpdated = useCallback(
+    (gameId: number, handler: (data: { position: number }) => void) => {
+      const socket = socketRef.current;
+      if (!socket) return () => {};
 
-    const listener = (data: { position: number; gameId: number }) => {
-      if (data.gameId === gameId) handler(data)
-    }
-    socket.on('queueUpdated', listener)
-    return () => { socket.off('queueUpdated', listener) }
-  }, [])
+      const listener = (data: { position: number; gameId: number }) => {
+        if (data.gameId === gameId) handler(data);
+      };
+      socket.on("queueUpdated", listener);
+      return () => {
+        socket.off("queueUpdated", listener);
+      };
+    },
+    [],
+  );
 
   const onAutoRented = useCallback((gameId: number, handler: () => void) => {
-    const socket = socketRef.current
-    if (!socket) return () => {}
+    const socket = socketRef.current;
+    if (!socket) return () => {};
 
     const listener = (rental: any) => {
-      if (rental.game?.id === gameId) handler()
-    }
-    socket.on('autoRented', listener)
-    return () => { socket.off('autoRented', listener) }
-  }, [])
+      if (rental.game?.id === gameId) handler();
+    };
+    socket.on("autoRented", listener);
+    return () => {
+      socket.off("autoRented", listener);
+    };
+  }, []);
 
   return (
-    <RentalsContext.Provider value={{
-      rentals,
-      loading,
-      rentalAction,
-      queueAction,
-      onQueueJoined,
-      onQueueUpdated,
-      onAutoRented,
-      sortConfig,
-      setSortConfig,
-      searchQuery,
-      setSearchQuery,
-      searchType,
-      setSearchType,
-      filteredAndSortedRentals
-    }}>
+    <RentalsContext.Provider
+      value={{
+        rentals,
+        loading,
+        rentalAction,
+        queueAction,
+        onQueueJoined,
+        onQueueUpdated,
+        onAutoRented,
+        sortConfig,
+        setSortConfig,
+        searchQuery,
+        setSearchQuery,
+        searchType,
+        setSearchType,
+        filteredAndSortedRentals,
+      }}
+    >
       {children}
     </RentalsContext.Provider>
-  )
+  );
 }
 
 export function useRentals() {
-  const context = useContext(RentalsContext)
+  const context = useContext(RentalsContext);
   if (context === undefined) {
-    throw new Error('useRentals must be used within a RentalsProvider')
+    throw new Error("useRentals must be used within a RentalsProvider");
   }
-  return context
+  return context;
 }

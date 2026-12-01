@@ -3,18 +3,16 @@ import { Spinner } from '@/components/Messages/Spinner';
 import { useLang } from '@/contexts/LanguageContext';
 import { useUsers } from '@/contexts/UsersContext';
 import { SearchBar } from '@/components/Helpers/SearchBar';
-import ErrorField from '@/components/Messages/ErrorField';
-import SuccessField from '@/components/Messages/SuccessField';
 import DeleteDialog from '@/components/Helpers/DeleteDialog';
 import { CustomFormInput } from '@/components/Helpers/FormInput';
 import { CustomFormSelect } from '@/components/Helpers/FormSelect';
-  
+import { useMessage } from '@/contexts/MessageContext';
+
 export default function UsersPage() {
   const { language } = useLang();
+  const { showError } = useMessage();
   const {
     loading,
-    error,
-    success,
     editing,
     userToDelete,
     setEditing,
@@ -25,21 +23,9 @@ export default function UsersPage() {
     setSearchType,
     searchQuery,
     setSearchQuery,
-    SearchedUsers,
-    setError,
-    setSuccess
+    SearchedUsers
   } = useUsers();
 
-  const handleError = (errorMessage: string) =>{
-    setError(errorMessage);
-    setTimeout(() => setError(null), 3000);
-  }
-
-  const handleSuccess = (message: string) => {
-    setSuccess(message)
-    setTimeout(() => setSuccess(null), 5000)
-  }
-  
   const handleEditChange = (userId: number, field: 'email' | 'permissions' | 'password', value: string) => {
     setEditing((prev) => ({
       ...prev,
@@ -55,15 +41,13 @@ export default function UsersPage() {
 
     try {
       await handleDeleteUser()
-      handleSuccess(language.userDeleted)
       setUserToDelete(null)
     } catch (err: any) {
-      handleError(language.fetchError)
+      showError(language.fetchError)
     }
   }
 
   const handleSaveAttempt = (userIdToUpdate: number, originalUser: typeof SearchedUsers[0]) => {
-    if (setError) setError(''); 
     const editedData = editing[userIdToUpdate];
     const currentEmail = editedData?.email ?? originalUser.email;
     const newPassword = editedData?.password ?? '';
@@ -73,13 +57,13 @@ export default function UsersPage() {
     if (editedData?.email && currentEmail !== originalUser.email) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(currentEmail)) {
-        if (handleError) handleError(language.invalidEmail);
+        showError(language.invalidEmail);
         isValid = false;
       }}
 
     if (newPassword.length > 0) {
       if (newPassword.length < 6) {
-        if (handleError) handleError(language.passwordTooShort); 
+        showError(language.passwordTooShort);
         isValid = false;
       }}
 
@@ -92,8 +76,6 @@ export default function UsersPage() {
           {language.usersManagement}
         </h1>
 
-        {error && (<ErrorField error={`${error}`}/>)}
-        {success && (<SuccessField success={`${success}`}/>)}
         {loading ? (
           <Spinner/>
         ) : (
@@ -128,7 +110,7 @@ export default function UsersPage() {
                   </th>
                 </tr>
               </thead>
-          
+
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {SearchedUsers.map((currentUser) => {
                   const isChanged = !(

@@ -5,8 +5,8 @@ import { validateImageUrl } from "@/lib/utils/imageUrlValidator"
 import { useCallback, useEffect, useState } from "react"
 import { imageLoader } from "@/lib/utils/imageLoader"
 import Image from 'next/image'
-import ErrorField from "../Messages/ErrorField"
 import { CustomFormInput } from "../Helpers/FormInput"
+import { useMessage } from "@/contexts/MessageContext"
 
 type GameFormType = {
     game?: IGame
@@ -26,33 +26,33 @@ const defaultGame: Omit<IGame, 'id'> = {
 };
 
 export const GameForm = ({ game, onClose }: GameFormType) => {
-    const { addGame, updateGame } = useGames() 
+    const { addGame, updateGame } = useGames()
     const [isProcessing, setIsProcessing] = useState(false)
     const { language } = useLang()
+    const { showError } = useMessage()
     const [formData, setFormData] = useState<Omit<IGame, 'id'>>(game || defaultGame)
     const [isImageValid, setIsImageValid] = useState(true)
-    const [error, setError] = useState<string>()
 
     const validatePhoto = useCallback(() => {
         void validateImageUrl(formData.imageUrl).then((res) => {
             setIsImageValid(res.isValid)
-            setError(res.isValid ? undefined : language[res.error as keyof typeof language])
+            if (!res.isValid) {
+                showError(language[res.error as keyof typeof language])
+            }
         })
-    }, [formData.imageUrl, language])
+    }, [formData.imageUrl, language, showError])
 
     useEffect(() => {
         if (formData.imageUrl) {
             validatePhoto()
         } else {
-            setIsImageValid(true); 
-            setError(undefined);
+            setIsImageValid(true);
         }
     }, [formData.imageUrl, validatePhoto]) 
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()
         setIsProcessing(true)
-        setError(undefined); 
 
         try {
             if (game) {
@@ -65,11 +65,11 @@ export const GameForm = ({ game, onClose }: GameFormType) => {
             }
         } catch (err) {
             if (err instanceof Error && err.cause === 400) {
-                setError(language.gameExistError)
+                showError(language.gameExistError)
             } else if (game) {
-                setError(language.editGameError)
+                showError(language.editGameError)
             } else {
-                setError(language.addGameError)
+                showError(language.addGameError)
             }
         } finally {
             setIsProcessing(false)
@@ -109,9 +109,9 @@ export const GameForm = ({ game, onClose }: GameFormType) => {
                         width={800}
                         height={400}
                         className="object-cover w-full h-full rounded-md"
-                        onError={() => { 
+                        onError={() => {
                             setIsImageValid(false);
-                            setError(language.invalidImageUrl);
+                            showError(language.invalidImageUrl);
                         }}
                     />
                 </div>
@@ -136,8 +136,6 @@ export const GameForm = ({ game, onClose }: GameFormType) => {
 
                 <CustomFormInput name="time" label={language.gameTime} type="string" value={formData.time} changeHandler={(e) => setFormData(prev => ({ ...prev, time: e.target.value }))} required={false}/>
             </div>
-
-            <ErrorField error={error} />
 
             <button
                 type="submit"

@@ -1,17 +1,15 @@
 'use client'
 
-import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useRentals } from '@/contexts/RentalsContext'
 import { useLang } from '@/contexts/LanguageContext'
-import ErrorField from '@/components/Messages/ErrorField'
-import SuccessField from '@/components/Messages/SuccessField'
 import { Spinner } from '@/components/Messages/Spinner'
 import { Perms } from '@/interfaces/perms'
 import { SearchBar } from '@/components/Helpers/SearchBar'
 import { RentalForm } from '@/components/Rental/RentalForm'
 import { RentalList } from '@/components/Rental/RentalList'
 import { useLoading } from '@/contexts/LoadingContext'
+import { useMessage } from '@/contexts/MessageContext'
 
 /**
  * Rentals page, if user isn't logged, or doesn't have permissions, moves to home page
@@ -22,37 +20,29 @@ export default function RentalsPage() {
   const { permissions } = useAuth()
   const { searchQuery, searchType, filteredAndSortedRentals, setSearchQuery, setSearchType } = useRentals()
   const { loading } = useLoading()
-  const [ error, setError ] = useState<string | null>('')
-  const [ success, setSuccess ] = useState<string | null>(null)
+  const { showError, showSuccess } = useMessage()
   const { language } = useLang();
-  
+
   /**
    * Handle success message
    * @param {string} successMessage - Success message
    */
   const handleSuccess = (successMessage: string) =>{
-    setSuccess(successMessage);
-    setTimeout(() => setSuccess(null), 5000);
+    showSuccess(successMessage);
   }
 
   /**
    * Handle error message
-   * @param {string} errorMessage - Error message 
+   * @param {string} errorMessage - Error message
    */
   const handleError = (errorMessage: string) =>{
-    setError(errorMessage);
-    setTimeout(() => setError(null), 5000);
+    showError(errorMessage);
   }
 
   if (!loading && [Perms.A, Perms.R].includes(permissions))
     return (
       <div className="container mx-auto px-4 py-8">
         <h1 className="text-3xl font-bold mb-8">{language.manageRent}</h1>
-
-        {error && (<ErrorField error={`${error}`}/>)}
-
-        {success && (<SuccessField success={`${success}`}/>)}
-
 
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 mb-8">
           <h2 className="text-xl font-semibold mb-4">{language.addRent}</h2>
@@ -83,4 +73,4 @@ export default function RentalsPage() {
       </div>
     )
   return <Spinner/>
-} 
+}

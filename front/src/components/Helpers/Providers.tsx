@@ -8,6 +8,7 @@ import { ThemeProvider } from '@/contexts/ThemeContext'
 import { LanguageProvider } from '@/contexts/LanguageContext'
 import { UsersProvider } from '@/contexts/UsersContext'
 import { LoadingProvider } from '@/contexts/LoadingContext'
+import { MessageProvider } from '@/contexts/MessageContext'
 
 interface ProvidersProps {
   children: ReactNode
@@ -22,7 +23,9 @@ export function Providers({ children }: ProvidersProps) {
             <RentalsProvider>
               <UsersProvider>
                 <LoadingProvider>
-                  {children}
+                  <MessageProvider>
+                    {children}
+                  </MessageProvider>
                 </LoadingProvider>
               </UsersProvider>
             </RentalsProvider>

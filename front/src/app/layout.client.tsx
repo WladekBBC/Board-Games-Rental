@@ -4,6 +4,7 @@ import { Inter } from 'next/font/google'
 import './globals.css'
 import { Providers } from '@/components/Helpers/Providers'
 import { Navbar } from '@/components/Navbar/Navbar'
+import { MessageContainer } from '@/components/Messages/MessageContainer'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -23,6 +24,7 @@ export default function RootLayoutClient({
       <body className={`${inter.className} transition-colors duration-200`}>
         <Providers>
           <Navbar />
+          <MessageContainer />
           <main className="min-h-screen bg-gray-50 dark:bg-gray-900">
             {children}
           </main>
