@@ -55,8 +55,8 @@ rental-api/.env
 front/env.ts
 rental-api/src/.env.ts
 rental-api/.dev.env
-env.ts
-dev.env
+/env.ts
+/dev.env
 front/src/components/.DS_Store
 front/src/.DS_Store
 .DS_Store
@@ -67,3 +67,4 @@ materials/KamienMilowyNR2.pdf
 materials/Kamień milowy NR 4.pdf
 materials/KamienMilowyNR3.pdf
 materials/praca.tex
+rental-api/load-test/results-*.json
