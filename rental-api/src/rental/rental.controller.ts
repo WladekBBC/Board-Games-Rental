@@ -1,4 +1,5 @@
-import { Controller, Get, Param, UseGuards } from "@nestjs/common";
+import { Controller, Get, Param, Req, UseGuards } from "@nestjs/common";
+import { Request } from "express";
 import { RentalService } from "./rental.service";
 import { Permission } from "src/decorators/permissions.decorator";
 import { AuthGuard } from "src/guards/auth.guard";
@@ -13,6 +14,17 @@ export class RentalController {
   @Get("/")
   findAll() {
     return this.rentalService.findAll();
+  }
+
+  /**
+   * Rentals of the logged user (e.g. created automatically from the queue)
+   * @param req - request with the JWT payload set by the guards
+   * @returns rentals of the user
+   */
+  @Permission([Perms.U, Perms.R, Perms.A])
+  @Get("/mine")
+  findMine(@Req() req: Request) {
+    return this.rentalService.findByUser(req.user!.id);
   }
 
   @Get("/:id")

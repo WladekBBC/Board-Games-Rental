@@ -24,7 +24,7 @@ type GameProp = {
 export const SingleGame = ({ game, actions, displayFullDescription}: GameProp) => {
     const { language } = useLang()
     const { deleteGame } = useGames()
-    const { permissions } = useAuth()
+    const { permissions, user } = useAuth()
     const { showError } = useMessage()
     const [showRentalModal, setShowRentalModal] = useState(false)
     const [editingGame, setEditingGame] = useState<boolean>(false)
@@ -104,14 +104,18 @@ export const SingleGame = ({ game, actions, displayFullDescription}: GameProp) =
                     </div>
 
                     <div className="inline-flex w-full">
-                        {!isGamesPage && (permissions === Perms.R || permissions === Perms.A) && (
+                        {/* Every logged-in user can join the queue of an unavailable game (WF-11);
+                            only RWSS and Admin can register a rental (WF-07) */}
+                        {!isGamesPage && user && (
                             <div className="mt-3 ml-auto space-x-2 inline-flex flex-wrap justify-end">
-                                <button
-                                    onClick={() => setShowRentalModal(true)}
-                                    disabled={games.find((g)=>g.id == game.id)!.quantity < 1}
-                                    className="px-3 py-1 bg-green-100 text-green-600 rounded hover:bg-green-200 dark:bg-green-900 dark:text-green-300 dark:hover:bg-green-800 disabled:opacity-50"
-                                >{language.rentMainPage}
-                                </button>
+                                {(permissions === Perms.R || permissions === Perms.A) && (
+                                    <button
+                                        onClick={() => setShowRentalModal(true)}
+                                        disabled={(games.find((g)=>g.id == game.id)?.quantity ?? 0) < 1}
+                                        className="px-3 py-1 bg-green-100 text-green-600 rounded hover:bg-green-200 dark:bg-green-900 dark:text-green-300 dark:hover:bg-green-800 disabled:opacity-50"
+                                    >{language.rentMainPage}
+                                    </button>
+                                )}
                                 <QueueButton gameId={game.id} quantity={game.quantity} />
                             </div>
                         )}

@@ -18,32 +18,12 @@ export default function HomeUserPanel() {
   const { language } = useLang();
 
   /**
-   * Calculate available copies for each game
-   * @param {Game[]} games - List of games
-   * @returns {Game[]} List of games with availability
+   * Calculate available copies.
+   * game.quantity is already decreased by the backend for every open rental,
+   * so it is the number of copies available right now.
    **/
-  const gamesWithAvailability = games.map((game) => {
-    const rentedCount = rentals.filter(
-      (r) => r.game.id === game.id && !r.returnedAt,
-    ).length;
-    const availableQuantity = Math.max(0, game.quantity - rentedCount);
-    return {
-      ...game,
-      availableQuantity,
-    };
-  });
-
-  /**
-   * Calculate available games
-   * @param {Game[]} gamesWithAvailability - List of games with availability
-   * @returns {Game[]} List of available games
-   * @param {number} totalAvailableCopies - Total available copies
-   **/
-  const availableGames = gamesWithAvailability.filter(
-    (game) => game.availableQuantity > 0,
-  );
-  const totalAvailableCopies = gamesWithAvailability.reduce(
-    (total, game) => total + Math.max(0, game.availableQuantity),
+  const totalAvailableCopies = games.reduce(
+    (total, game) => total + Math.max(0, game.quantity),
     0,
   );
 
@@ -57,14 +37,14 @@ export default function HomeUserPanel() {
   return (
     <>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-        {[Perms.A, Perms.R].includes(permissions) ? (
+        {permissions === Perms.A ? (
           <Link href="/games" className="block h-full">
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 hover:shadow-lg transition-shadow h-full flex flex-col">
               <h2 className="text-2xl font-bold mb-2 text-gray-800 dark:text-white">
                 {language.games}
               </h2>
               <div className="text-gray-600 dark:text-gray-300 flex-grow">
-                {language.totalGames}: {availableGames.length}
+                {language.totalGames}: {games.length}
                 <br />
                 {language.availableCopies}: {totalAvailableCopies}
               </div>
@@ -76,7 +56,7 @@ export default function HomeUserPanel() {
               {language.games}
             </h2>
             <div className="text-gray-600 dark:text-gray-300 flex-grow">
-              {language.totalGames}: {availableGames.length}
+              {language.totalGames}: {games.length}
               <br />
               {language.availableCopies}: {totalAvailableCopies}
             </div>
@@ -113,22 +93,43 @@ export default function HomeUserPanel() {
             </div>
           </div>
         )}
-        {user && (
-          <Link
-            href={permissions == Perms.A ? "/users" : "/profile"}
-            className="block h-full"
-          >
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 hover:shadow-lg transition-shadow h-full flex flex-col">
-              <h2 className="text-2xl font-bold mb-2 text-gray-800 dark:text-white">
-                {language.profile}
-              </h2>
-              <div className="text-gray-600 dark:text-gray-300 flex-grow">
-                {user!.email}
-              </div>
-            </div>
-          </Link>
-        )}
+        {user &&
+          (permissions === Perms.A ? (
+            <Link href="/users" className="block h-full">
+              <ProfileCard email={user.email} title={language.profile} hoverable />
+            </Link>
+          ) : (
+            <ProfileCard email={user.email} title={language.profile} />
+          ))}
       </div>
     </>
+  );
+}
+
+/**
+ * Card with the e-mail of the logged user
+ * @param {string} email - e-mail of the user
+ * @param {string} title - card title
+ * @param {boolean} hoverable - whether the card is a link
+ * @returns {React.ReactNode}
+ */
+function ProfileCard({
+  email,
+  title,
+  hoverable = false,
+}: {
+  email: string;
+  title: string;
+  hoverable?: boolean;
+}) {
+  return (
+    <div
+      className={`bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 h-full flex flex-col ${hoverable ? "hover:shadow-lg transition-shadow" : ""}`}
+    >
+      <h2 className="text-2xl font-bold mb-2 text-gray-800 dark:text-white">
+        {title}
+      </h2>
+      <div className="text-gray-600 dark:text-gray-300 flex-grow">{email}</div>
+    </div>
   );
 }

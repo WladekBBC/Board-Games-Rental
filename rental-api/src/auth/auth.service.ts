@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { appEnv } from "src/config/env";
 import { UserService } from "src/user/user.service";
-import * as bcrypt from "bcryptjs";
+import * as bcrypt from "bcrypt";
 import { LoggedUserDto, LoginDto, RegisterDto } from "./dto/auth.dto";
 
 @Injectable()

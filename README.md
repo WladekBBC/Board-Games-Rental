@@ -39,6 +39,7 @@ A full-stack application for managing a board game rental business. Built with *
 |              | MySQL (mysql2)          | 3.14.x  |
 |              | Socket.IO               | 4.8.x   |
 |              | JWT (@nestjs/jwt)       | 11.0.x  |
+|              | bcrypt (native)         | 6.0.x   |
 | **DevOps**   | Docker / Docker Compose | Latest  |
 |              | Nginx (Alpine)          | Latest  |
 | **Tooling**  | ESLint (flat config)    | 9.x     |
@@ -63,12 +64,10 @@ board-games-rental/
 ├── front/                      # Next.js Frontend Application
 │   ├── .env.example            # Frontend env template
 │   ├── .eslintrc.json          # ESLint config (Next.js)
-│   ├── next.config.js          # Next.js configuration
-│   ├── next.config.mjs         # Additional Next.js config (images)
+│   ├── next.config.mjs         # Next.js configuration
 │   ├── package.json
 │   ├── postcss.config.js       # PostCSS config
-│   ├── tailwind.config.js      # Tailwind config (JS)
-│   ├── tailwind.config.ts      # Tailwind config (TS)
+│   ├── tailwind.config.ts      # Tailwind config
 │   ├── tsconfig.json           # TypeScript config
 │   ├── Dockerfile              # Multi-stage Docker build
 │   ├── public/                 # Static assets
@@ -136,8 +135,7 @@ board-games-rental/
 │       │   ├── auth.module.ts
 │       │   └── dto/
 │       │       └── auth.dto.ts
-│       ├── user/               # User management
-│       │   ├── user.controller.ts
+│       ├── user/               # User management (endpoints in auth.controller.ts)
 │       │   ├── user.service.ts
 │       │   ├── user.module.ts
 │       │   ├── dto/
@@ -162,7 +160,8 @@ board-games-rental/
 │       │   ├── dto/
 │       │   │   └── create-rental.dto.ts
 │       │   └── entities/
-│       │       └── rental.entity.ts
+│       │       ├── rental.entity.ts
+│       │       └── queue-entry.entity.ts
 │       ├── guards/             # Auth & permission guards
 │       │   ├── auth.guard.ts
 │       │   └── perms.guard.ts
@@ -174,6 +173,8 @@ board-games-rental/
 │           ├── express.d.ts
 │           ├── gateway.ts
 │           └── jwt-payload.ts
+│   ├── test/                   # End-to-end tests (real MySQL)
+│   └── load-test/              # Load test script (WN-04)
 └── README.md                   # This file
 ```
 
@@ -355,15 +356,34 @@ Both applications use **multi-stage builds** for minimal production images:
 ## Testing
 
 ```bash
-# Backend unit tests
+# Backend unit tests (services, guards, WebSocket gateway)
 cd rental-api && npm run test
-
-# Backend e2e tests
-cd rental-api && npm run test:e2e
 
 # Backend coverage
 cd rental-api && npm run test:cov
+
+# Backend e2e tests – need a running MySQL (e.g. `docker compose up db`);
+# they recreate the `rental_e2e` database on every run
+cd rental-api && DB_HOST=127.0.0.1 DB_PASS=root npm run test:e2e
+
+# Load test (requirement WN-04: 150 concurrent users) – backend must be running
+cd rental-api && BASE_URL=http://localhost:8080 ADMIN_EMAIL=... ADMIN_PASS=... \
+  VUS=150 DURATION=60 THINK_MS=1000 npm run test:load
 ```
+
+### WebSocket API (`/rentals` namespace)
+
+| Event            | Who               | Answer event        |
+| ---------------- | ----------------- | ------------------- |
+| `add`            | RWSS, Admin       | `addStatus`         |
+| `return`         | RWSS, Admin       | `returnStatus`      |
+| `delete`         | Admin             | `deleteStatus`      |
+| `joinQueue`      | any logged user   | `joinQueueStatus`   |
+| `leaveQueue`     | any logged user   | `leaveQueueStatus`  |
+| `getQueueStatus` | any logged user   | `queueStatus`       |
+
+Rental broadcasts (`rentalCreated`, `rentalStatusChanged`, `rentalDeleted`) go only to RWSS/Admin sockets.
+Queue notifications (`queueJoined`, `queueUpdated`, `autoRented`) go only to the sockets of the user concerned.
 
 ---
 
@@ -433,9 +453,10 @@ cd ../rental-api && npm run build
 - No CI/CD pipeline configured
 - No structured logging / observability stack (Prometheus, Grafana, etc.)
 - No database migration system (uses `synchronize: true` for dev)
-- Admin bootstrap only runs once; no password reset flow
+- Admin bootstrap only runs once; no self-service password reset (admin can set a new password)
 - No rate limiting on API endpoints
 - WebSocket reconnection logic is basic
+- Role in the JWT is refreshed only at the next login (a changed role takes effect after re-login)
 
 ---
 
