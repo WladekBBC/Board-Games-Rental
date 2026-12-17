@@ -19,6 +19,7 @@ import { Method, request } from "@/interfaces/api";
 import { useAuth } from "./AuthContext";
 import { io, Socket } from "socket.io-client";
 import { getWsUrl } from "@/lib/env";
+import { Perms } from "@/interfaces/perms";
 
 const RentalsContext = createContext<RentalsContextType | undefined>(undefined);
 
@@ -33,14 +34,17 @@ export function RentalsProvider({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchType, setSearchType] = useState<SearchType>("title");
 
-  const { JWT } = useAuth();
+  const { JWT, permissions } = useAuth();
+  const isStaff = permissions === Perms.A || permissions === Perms.R;
 
   const getAllRentals = useCallback(() => {
     setLoading(true);
-    request<IRental[]>("rental", Method.GET)
+    // Staff sees every rental, a regular user only own rentals
+    request<IRental[]>(isStaff ? "rental" : "rental/mine", Method.GET)
       .then((res) => setRentals(res))
+      .catch(() => setRentals([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [isStaff]);
 
   const filteredAndSortedRentals = [...rentals]
     .filter((rental) => {
@@ -127,6 +131,12 @@ export function RentalsProvider({ children }: { children: ReactNode }) {
       getAllRentals();
     });
 
+    // A user that got a game from the queue refreshes own rentals
+    const handleAutoRented = () => {
+      if (!isStaff) getAllRentals();
+    };
+    socket.on("autoRented", handleAutoRented);
+
     socket.on("rentalCreated", (rental: IRental) => {
       setRentals((prev) =>
         prev.some((existing) => existing.id === rental.id)
@@ -147,13 +157,14 @@ export function RentalsProvider({ children }: { children: ReactNode }) {
       socket.off("connect");
       socket.off("connect_error");
       socket.off("reconnect");
+      socket.off("autoRented", handleAutoRented);
       socket.off("rentalCreated");
       socket.off("rentalStatusChanged");
       socket.off("rentalDeleted");
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [JWT, getAllRentals]);
+  }, [JWT, isStaff, getAllRentals]);
 
   const rentalAction = (
     action: "add" | "return" | "delete",

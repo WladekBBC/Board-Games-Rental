@@ -32,6 +32,18 @@ export class RentalService {
     throw new BadRequestException();
   }
 
+  /**
+   * Rentals assigned to a user account
+   * @param userId - id of the user
+   * @returns rentals of the user, newest first
+   */
+  findByUser(userId: number) {
+    return this.rentalRepo.find({
+      where: { user: { id: userId } },
+      order: { rentedAt: "DESC" },
+    });
+  }
+
   findOne(id: number) {
     return this.rentalRepo.findOneBy({ id });
   }
@@ -46,7 +58,10 @@ export class RentalService {
     }
 
     // Check if user is already in queue for this game
-    const existing = await this.queueRepo.findOneBy({ user: { id: userId }, game: { id: gameId } });
+    const existing = await this.queueRepo.findOneBy({
+      user: { id: userId },
+      game: { id: gameId },
+    });
     if (existing) {
       throw new BadRequestException("User already in queue for this game");
     }
@@ -75,10 +90,11 @@ export class RentalService {
     // Count how many entries are before this user in the queue
     const entries = await this.queueRepo.find({
       where: { game: { id: gameId } },
-      order: { createdAt: "ASC" },
+      order: { createdAt: "ASC", id: "ASC" },
+      relations: ["user"],
     });
 
-    const index = entries.findIndex(e => e.user.id === userId);
+    const index = entries.findIndex((e) => e.user.id === userId);
     return index >= 0 ? index + 1 : 0;
   }
 

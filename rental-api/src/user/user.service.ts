@@ -3,7 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { User } from "./entities/user.entity";
 import { Repository } from "typeorm";
 import { CreateUserDto, UpdateUserDto } from "./dto/user.dto";
-import * as bcrypt from "bcryptjs";
+import * as bcrypt from "bcrypt";
 import { Perms } from "../enums/permissions.enum";
 import { OnModuleInit } from "@nestjs/common";
 import { appEnv } from "src/config/env";

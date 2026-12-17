@@ -1,10 +1,18 @@
-import { Injectable, BadRequestException, ConflictException } from "@nestjs/common";
+import {
+  Injectable,
+  BadRequestException,
+  ConflictException,
+} from "@nestjs/common";
 import { CreateGameDto } from "./dto/create-game.dto";
 import { UpdateGameDto } from "./dto/update-game.dto";
-import { Repository } from "typeorm";
+import { FindOptionsWhere, Like, Repository } from "typeorm";
 import { Game } from "./entities/game.entity";
 import { InjectRepository } from "@nestjs/typeorm";
 import { QueryFailedError } from "typeorm";
+import { SearchGameDto } from "./dto/search-game.dto";
+
+/** Escapes LIKE wildcards so user input is matched literally */
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
 
 @Injectable()
 export class GameService {
@@ -13,17 +21,37 @@ export class GameService {
     private readonly gameRepo: Repository<Game>,
   ) {}
   create(createGameDto: CreateGameDto) {
-    return this.gameRepo.insert(createGameDto).catch((error: QueryFailedError) => {
-      const driverError = (error as any).driverError;
-      if (driverError?.code === 'ER_DUP_ENTRY' || driverError?.code === '23505') {
-        throw new ConflictException("Game already exists!");
-      }
-      throw new BadRequestException();
-    });
+    return this.gameRepo
+      .insert(createGameDto)
+      .catch((error: QueryFailedError) => {
+        const driverError = (
+          error as QueryFailedError & {
+            driverError?: { code?: string };
+          }
+        ).driverError;
+        if (
+          driverError?.code === "ER_DUP_ENTRY" ||
+          driverError?.code === "23505"
+        ) {
+          throw new ConflictException("Game already exists!");
+        }
+        throw new BadRequestException();
+      });
   }
 
-  findAll() {
-    return this.gameRepo.find();
+  /**
+   * Returns the catalogue, optionally filtered (WF-08).
+   * MySQL default collation makes LIKE case-insensitive.
+   * @param search - optional title / category fragments
+   * @returns list of games
+   */
+  findAll(search: SearchGameDto = {}) {
+    const where: FindOptionsWhere<Game> = {};
+    if (search.title?.trim())
+      where.title = Like(`%${escapeLike(search.title.trim())}%`);
+    if (search.category?.trim())
+      where.category = Like(`%${escapeLike(search.category.trim())}%`);
+    return this.gameRepo.find({ where, order: { title: "ASC" } });
   }
 
   findOne(id: number) {
@@ -41,7 +69,7 @@ export class GameService {
       }
     }
 
-    return this.gameRepo.update(id, updateGameDto).catch((error: QueryFailedError) => {
+    return this.gameRepo.update(id, updateGameDto).catch(() => {
       throw new BadRequestException();
     });
   }

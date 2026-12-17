@@ -10,7 +10,11 @@ import { GameModule } from "src/game/game.module";
 import { UserModule } from "src/user/user.module";
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Rental, QueueEntry, Game]), GameModule, UserModule],
+  imports: [
+    TypeOrmModule.forFeature([Rental, QueueEntry, Game]),
+    GameModule,
+    UserModule,
+  ],
   controllers: [RentalController],
   providers: [RentalService, RentalGateway],
 })
