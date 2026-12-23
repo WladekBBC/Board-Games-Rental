@@ -1,33 +1,37 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type RouterLinkProps = {
-    link: string;
-    text: string;
-    onClick?: () => void;
+type MobileRouterLinkProps = {
+  link: string;
+  text: string;
+  /** Called after a click, used to close the menu */
+  onClick?: () => void;
 };
 
-export const MobileRouterLink = ({ link, text, onClick }: RouterLinkProps) => {
-    const pathname = usePathname();
+/**
+ * Link of the mobile menu, highlighted when its page is open
+ * @param {MobileRouterLinkProps} props - target, label and click handler
+ * @returns {JSX.Element} link
+ */
+export const MobileRouterLink = ({
+  link,
+  text,
+  onClick,
+}: MobileRouterLinkProps) => {
+  const active = usePathname() === link;
 
-    /**
-     * Checker for path
-     * @param path - path to check
-     * @returns if path is active or not
-     */
-    const isActive = (path: string) => pathname === path;
-
-    return (
-        <Link
-            href={link}
-            onClick={onClick}
-            className={`block rounded-md px-3 py-2 text-base font-medium transition-colors duration-200
-                ${isActive(link)
-                    ? 'bg-blue-600 text-white'
-                    : 'text-gray-900 dark:text-white bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700'}
-            `}
-        >
-            {text}
-        </Link>
-    );
+  return (
+    <Link
+      href={link}
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`block rounded-md px-3 py-2 text-base font-medium transition-colors duration-200 ${
+        active
+          ? "bg-blue-600 text-white"
+          : "bg-white text-gray-900 hover:bg-gray-100 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700"
+      }`}
+    >
+      {text}
+    </Link>
+  );
 };
