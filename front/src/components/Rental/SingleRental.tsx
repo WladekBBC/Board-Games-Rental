@@ -1,72 +1,123 @@
-import { useAuth } from "@/contexts/AuthContext"
-import { useGames } from "@/contexts/GamesContext"
-import { useLang } from "@/contexts/LanguageContext"
-import { useRentals } from "@/contexts/RentalsContext"
-import { Perms } from "@/interfaces/perms"
-import { IRental } from "@/interfaces/rental"
+import { useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { useGames } from "@/contexts/GamesContext";
+import { useLang } from "@/contexts/LanguageContext";
+import { useRentals } from "@/contexts/RentalsContext";
+import { Perms } from "@/interfaces/perms";
+import { IRental } from "@/interfaces/rental";
+import DeleteDialog from "../Helpers/DeleteDialog";
 
-type SingleRentalType = {
-    rental: IRental
-    handleError: (message: string) => any
-    handleSuccess: (message: string) => any
-}
+type SingleRentalProps = {
+  rental: IRental;
+  handleError: (message: string) => void;
+  handleSuccess: (message: string) => void;
+};
 
-export const SingleRental = ({handleSuccess, handleError, rental}: SingleRentalType) =>{
-    const { rentalAction } = useRentals()
-    const { games } = useGames()
-    const { language } = useLang()
-    const { permissions } = useAuth()
+/**
+ * Formats a date with the hour, as required by WF-07
+ * @param {Date | string} value - date from the API
+ * @returns {string} local date and time
+ */
+export const formatDateTime = (value: Date | string): string =>
+  new Date(value).toLocaleString(undefined, {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
 
-    /**
-     * Handle returning a game
-     * @param {IRental} rental - Rental
-     */
-    const handleReturnGame = async (rental: IRental) => {
-        rentalAction(
-            "return", 
-            {id: rental.id}, 
-            () => handleSuccess(language.gameReturned), 
-            (err: Error) => handleError(err.cause == 406 ? language.returnGameError : language.fetchError)
-        )
-    }
+/**
+ * One row of the rental table.
+ * RWSS and Admin can register a return; only Admin can delete a record,
+ * after confirming it in a dialog.
+ * @param {SingleRentalProps} props - rental and message handlers
+ * @returns {JSX.Element} table row
+ */
+export const SingleRental = ({
+  rental,
+  handleError,
+  handleSuccess,
+}: SingleRentalProps) => {
+  const { rentalAction } = useRentals();
+  const { games } = useGames();
+  const { language } = useLang();
+  const { permissions } = useAuth();
+  const [processing, setProcessing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-    /**
-     * Handle deleting a rental
-     * @param {IRental} rental - Rental
-     */
-    const handleDeleteRental = async (rental: IRental) => {
-        rentalAction(
-            "delete", 
-            {id: rental.id}, 
-            () => handleSuccess(language.deletedGame), 
-            (err: Error) => handleError(err.cause == 406 ? language.deleteGameError : language.serverError)
-        )
-    }
+  const title =
+    games.find((g) => g.id === rental.game.id)?.title ??
+    rental.game.title ??
+    language.unknownGame;
 
-    return (
-        <tr key={rental.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-            <td className="px-2 sm:px-6 py-4 align-top max-w-[120px] truncate">{rental.index}</td>
-            <td className="px-2 sm:px-6 py-4 align-top max-w-[180px] truncate">{games.find(g => g.id === rental.game.id)?.title || language.unknownGame}</td>
-            <td className="px-2 sm:px-6 py-4 align-top hidden md:table-cell">{new Date(rental.rentedAt).toLocaleDateString()}</td>
-            <td className="px-2 sm:px-6 py-4 align-top hidden lg:table-cell">{rental.returnedAt ? new Date(rental.returnedAt).toLocaleDateString() : '-'}</td>
-            <td className="px-2 sm:px-6 py-4 align-top text-right space-x-2">
-                {!rental.returnedAt && (
-                    <button
-                    onClick={() => handleReturnGame(rental)}
-                    className="text-green-600 hover:text-green-900 dark:text-green-400 dark:hover:text-green-300 mr-2 disabled:opacity-50 text-xs sm:text-sm"
-                    >
-                    {language.return}
-                    </button>
-                )}
-                {permissions.includes(Perms.A) && (
-                    <button
-                    onClick={() => handleDeleteRental(rental)}
-                    className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 disabled:opacity-50 text-xs sm:text-sm"
-                    >
-                    {language.deleteGame}
-                    </button>
-                )}
-            </td>
-        </tr>
+  const run = (
+    action: "return" | "delete",
+    successMessage: string,
+    errorMessage: string,
+  ) => {
+    setProcessing(true);
+    rentalAction(
+      action,
+      { id: rental.id },
+      () => {
+        setProcessing(false);
+        setConfirmDelete(false);
+        handleSuccess(successMessage);
+      },
+      (err: Error) => {
+        setProcessing(false);
+        const known = err.cause === 400 || err.cause === 403;
+        handleError(known ? errorMessage : language.serverError);
+      },
     );
-}
+  };
+
+  return (
+    <tr className="hover:bg-gray-50 dark:hover:bg-gray-700">
+      <td className="max-w-[120px] truncate px-2 py-4 align-top sm:px-6">
+        {rental.index}
+      </td>
+      <td className="max-w-[180px] truncate px-2 py-4 align-top sm:px-6">
+        {title}
+      </td>
+      <td className="hidden px-2 py-4 align-top sm:table-cell sm:px-6">
+        {formatDateTime(rental.rentedAt)}
+      </td>
+      <td className="hidden px-2 py-4 align-top sm:px-6 md:table-cell">
+        {rental.returnedAt ? formatDateTime(rental.returnedAt) : "-"}
+      </td>
+      <td className="space-x-2 px-2 py-4 text-right align-top sm:px-6">
+        {!rental.returnedAt && (
+          <button
+            type="button"
+            disabled={processing}
+            onClick={() =>
+              run("return", language.gameReturned, language.returnGameError)
+            }
+            className="mr-2 text-xs text-green-600 hover:text-green-900 disabled:opacity-50 dark:text-green-400 dark:hover:text-green-300 sm:text-sm"
+          >
+            {language.return}
+          </button>
+        )}
+        {permissions === Perms.A && (
+          <button
+            type="button"
+            disabled={processing}
+            onClick={() => setConfirmDelete(true)}
+            className="text-xs text-red-600 hover:text-red-900 disabled:opacity-50 dark:text-red-400 dark:hover:text-red-300 sm:text-sm"
+          >
+            {language.deleteGame}
+          </button>
+        )}
+        <DeleteDialog
+          isOpen={confirmDelete}
+          onClose={() => setConfirmDelete(false)}
+          onConfirm={() =>
+            run("delete", language.deletedGame, language.deleteGameRentError)
+          }
+          title={language.deleteRentalTitle}
+          description={language.deleteRentalConfirm}
+          isProcessing={processing}
+        />
+      </td>
+    </tr>
+  );
+};
