@@ -133,6 +133,7 @@ describe("Board Games Rental API (e2e)", () => {
         .set("Authorization", tokens.admin)
         .expect(200);
       expect(res.body).toHaveLength(2);
+      expect(res.body[0]).not.toHaveProperty("password");
     });
 
     it("lets the admin promote a user to RWSS", async () => {

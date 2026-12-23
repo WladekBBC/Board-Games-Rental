@@ -8,11 +8,19 @@ import { JwtPayload } from "src/types/jwt-payload";
 
 describe("AuthService", () => {
   const jwtService = new JwtService({ secret: "test-secret" });
-  let usersService: { findOne: jest.Mock; create: jest.Mock };
+  let usersService: {
+    findByEmail: jest.Mock;
+    create: jest.Mock;
+    hashPassword: jest.Mock;
+  };
   let service: AuthService;
 
   beforeEach(() => {
-    usersService = { findOne: jest.fn(), create: jest.fn() };
+    usersService = {
+      findByEmail: jest.fn(),
+      create: jest.fn(),
+      hashPassword: jest.fn((password: string) => bcrypt.hash(password, 10)),
+    };
     service = new AuthService(
       usersService as unknown as UserService,
       jwtService,
@@ -21,7 +29,7 @@ describe("AuthService", () => {
 
   describe("register (WF-03, WN-02)", () => {
     it("stores a salted bcrypt hash instead of the plain password", async () => {
-      usersService.findOne.mockResolvedValue(null);
+      usersService.findByEmail.mockResolvedValue(null);
       usersService.create.mockImplementation((u: { email: string }) => ({
         id: 1,
         ...u,
@@ -39,7 +47,7 @@ describe("AuthService", () => {
     });
 
     it("gives every new account the lowest role (User)", async () => {
-      usersService.findOne.mockResolvedValue(null);
+      usersService.findByEmail.mockResolvedValue(null);
       usersService.create.mockResolvedValue({
         id: 7,
         email: "a@uwm.edu.pl",
@@ -60,7 +68,7 @@ describe("AuthService", () => {
     });
 
     it("rejects an e-mail that is already registered", async () => {
-      usersService.findOne.mockResolvedValue({ id: 1 });
+      usersService.findByEmail.mockResolvedValue({ id: 1 });
 
       await expect(
         service.register({ email: "a@uwm.edu.pl", password: "secret1" }),
@@ -71,7 +79,7 @@ describe("AuthService", () => {
 
   describe("signIn (WF-02)", () => {
     it("returns a JWT with the user's permissions for valid credentials", async () => {
-      usersService.findOne.mockResolvedValue({
+      usersService.findByEmail.mockResolvedValue({
         id: 3,
         email: "rwss@uwm.edu.pl",
         password: await bcrypt.hash("secret1", 4),
@@ -93,7 +101,7 @@ describe("AuthService", () => {
     });
 
     it("rejects a wrong password", async () => {
-      usersService.findOne.mockResolvedValue({
+      usersService.findByEmail.mockResolvedValue({
         id: 3,
         email: "rwss@uwm.edu.pl",
         password: await bcrypt.hash("secret1", 4),
@@ -106,7 +114,7 @@ describe("AuthService", () => {
     });
 
     it("rejects an unknown e-mail", async () => {
-      usersService.findOne.mockResolvedValue(null);
+      usersService.findByEmail.mockResolvedValue(null);
 
       await expect(
         service.signIn({ email: "nobody@uwm.edu.pl", password: "secret1" }),

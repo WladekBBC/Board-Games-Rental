@@ -1,3 +1,4 @@
+import { ConflictException, NotFoundException } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
 import { Repository } from "typeorm";
 import { UserService } from "./user.service";
@@ -7,17 +8,29 @@ import { appEnv } from "src/config/env";
 
 describe("UserService (WF-10)", () => {
   let repo: {
+    create: jest.Mock;
     save: jest.Mock;
+    find: jest.Mock;
+    findOne: jest.Mock;
     findOneBy: jest.Mock;
     update: jest.Mock;
+    delete: jest.Mock;
   };
   let service: UserService;
 
   beforeEach(() => {
     repo = {
+      create: jest.fn((data: Partial<User>) => data),
       save: jest.fn(),
-      findOneBy: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
+      findOne: jest.fn().mockResolvedValue({
+        id: 5,
+        email: "user@uwm.edu.pl",
+        permissions: Perms.U,
+      }),
+      findOneBy: jest.fn().mockResolvedValue(null),
       update: jest.fn(),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     service = new UserService(repo as unknown as Repository<User>);
   });
@@ -53,5 +66,24 @@ describe("UserService (WF-10)", () => {
     expect(repo.save).toHaveBeenCalledTimes(1);
 
     Object.assign(appEnv, original);
+  });
+
+  it("never returns password hashes in the user list", async () => {
+    await service.findAll();
+    const options = repo.find.mock.calls[0][0] as { select: string[] };
+    expect(options.select).toEqual(["id", "email", "permissions"]);
+  });
+
+  it("refuses an e-mail that belongs to another account", async () => {
+    repo.findOneBy.mockResolvedValueOnce({ id: 8, email: "taken@uwm.edu.pl" });
+    await expect(
+      service.update(5, { email: "taken@uwm.edu.pl" }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when deleting an account that does not exist", async () => {
+    repo.delete.mockResolvedValueOnce({ affected: 0 });
+    await expect(service.remove(99)).rejects.toBeInstanceOf(NotFoundException);
   });
 });

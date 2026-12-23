@@ -1,67 +1,67 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { appEnv } from "src/config/env";
-import { UserService } from "src/user/user.service";
 import * as bcrypt from "bcrypt";
-import { LoggedUserDto, LoginDto, RegisterDto } from "./dto/auth.dto";
+import { LoginDto, RegisterDto, TokenResponse } from "./dto/auth.dto";
+import { UserService } from "src/user/user.service";
+import { User } from "src/user/entities/user.entity";
+import { JwtPayload } from "src/types/jwt-payload";
+import { appEnv } from "src/config/env";
 
 @Injectable()
 export class AuthService {
   constructor(
-    private usersService: UserService,
-    private jwtService: JwtService,
+    private readonly users: UserService,
+    private readonly jwt: JwtService,
   ) {}
 
   /**
-   * Signing into admin panel
-   * @param loginData - email and password of user that tries to log in
-   * @returns JWT token and permissions of logged user
+   * Logs a user in (WF-02). The same error is returned for an unknown
+   * e-mail and a wrong password, so the response does not reveal
+   * which accounts exist.
+   * @param credentials - e-mail and password
+   * @returns signed JWT
    */
-  async signIn(loginData: LoginDto): Promise<LoggedUserDto> {
-    if (!loginData) throw new BadRequestException();
-    const user = await this.usersService.findOne(loginData.email);
+  async signIn(credentials: LoginDto): Promise<TokenResponse> {
+    const user = await this.users.findByEmail(credentials.email);
+    const valid =
+      user !== null &&
+      (await bcrypt.compare(credentials.password, user.password));
 
-    if (!user || !(await bcrypt.compare(loginData.password, user.password)))
-      throw new BadRequestException();
-
-    const payload = {
-      id: user.id,
-      email: user.email,
-      permissions: user.permissions,
-    };
-    return {
-      token: this.jwtService.sign(payload, {
-        secret: appEnv.jwtSecret,
-        expiresIn: appEnv.jwtExpiresIn,
-      }),
-    };
+    if (!valid) throw new BadRequestException("Invalid credentials");
+    return this.issueToken(user);
   }
 
   /**
-   * Registering new user
-   * @param newUser - new user data
-   * @returns JWT token and permissions of new User
+   * Registers a new account (WF-03). The role is not taken from the
+   * request, so every new account gets the default role User.
+   * @param data - e-mail and password
+   * @returns signed JWT of the new account
    */
-  async register(newUser: RegisterDto): Promise<LoggedUserDto> {
-    if (
-      !newUser.email ||
-      !newUser.password ||
-      (await this.usersService.findOne(newUser.email))
-    )
-      throw new BadRequestException();
+  async register(data: RegisterDto): Promise<TokenResponse> {
+    if (await this.users.findByEmail(data.email)) {
+      throw new BadRequestException("E-mail is already registered");
+    }
 
-    const user = await this.usersService.create({
-      email: newUser.email,
-      password: await bcrypt.hash(newUser.password, 10),
+    const user = await this.users.create({
+      email: data.email,
+      password: await this.users.hashPassword(data.password),
     });
+    return this.issueToken(user);
+  }
 
-    const payload = {
+  /**
+   * Signs a token with the data needed by guards and the client
+   * @param user - logged account
+   * @returns token response
+   */
+  private issueToken(user: User): TokenResponse {
+    const payload: JwtPayload = {
       id: user.id,
       email: user.email,
       permissions: user.permissions,
     };
     return {
-      token: this.jwtService.sign(payload, {
+      token: this.jwt.sign(payload, {
         secret: appEnv.jwtSecret,
         expiresIn: appEnv.jwtExpiresIn,
       }),

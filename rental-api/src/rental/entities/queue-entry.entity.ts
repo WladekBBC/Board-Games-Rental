@@ -1,7 +1,6 @@
 import { User } from "src/user/entities/user.entity";
 import { Game } from "src/game/entities/game.entity";
 import {
-  Column,
   CreateDateColumn,
   Entity,
   JoinColumn,

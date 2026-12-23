@@ -7,6 +7,7 @@ import {
 } from "class-validator";
 import { Perms } from "src/enums/permissions.enum";
 
+/** Data needed to save a new account (password already hashed) */
 export class CreateUserDto {
   @IsEmail()
   readonly email!: string;
@@ -20,6 +21,7 @@ export class CreateUserDto {
   readonly permissions?: Perms;
 }
 
+/** Changes of an account made by the administrator (WF-10) */
 export class UpdateUserDto {
   @IsOptional()
   @IsEmail()
@@ -35,7 +37,9 @@ export class UpdateUserDto {
   permissions?: Perms;
 }
 
-export class UserDto {
-  readonly email!: string;
-  readonly permissions!: Perms;
+/** Account as returned by the API - without the password hash */
+export interface UserView {
+  id: number;
+  email: string;
+  permissions: Perms;
 }

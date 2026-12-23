@@ -1,16 +1,9 @@
+/**
+ * Roles of the system (WF-09):
+ * Admin - full access, RWSS - handles rentals, User - browses and queues
+ */
 export enum Perms {
   A = "Admin",
   R = "RWSS",
   U = "User",
 }
-
-export const convertPerms = (perms: string): Perms => {
-  switch (perms) {
-    case "Admin":
-      return Perms.A;
-    case "RWSS":
-      return Perms.R;
-    default:
-      return Perms.U;
-  }
-};

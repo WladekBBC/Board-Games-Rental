@@ -1,16 +1,23 @@
-import { BadRequestException, ConflictException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from "@nestjs/common";
 import { QueryFailedError, Repository } from "typeorm";
 import { GameService } from "./game.service";
 import { Game } from "./entities/game.entity";
+import { GamesGateway } from "./game.gateway";
 
 describe("GameService", () => {
   let repo: {
     insert: jest.Mock;
     find: jest.Mock;
     findOne: jest.Mock;
+    findOneBy: jest.Mock;
     update: jest.Mock;
     delete: jest.Mock;
   };
+  let gateway: { sendGameChanges: jest.Mock };
   let service: GameService;
 
   const newGame = {
@@ -27,10 +34,15 @@ describe("GameService", () => {
       insert: jest.fn(),
       find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn(),
+      findOneBy: jest.fn().mockResolvedValue({ id: 1, ...newGame }),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
-      delete: jest.fn(),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
     };
-    service = new GameService(repo as unknown as Repository<Game>);
+    gateway = { sendGameChanges: jest.fn() };
+    service = new GameService(
+      repo as unknown as Repository<Game>,
+      gateway as unknown as GamesGateway,
+    );
   });
 
   describe("findAll – search (WF-08)", () => {
@@ -86,21 +98,49 @@ describe("GameService", () => {
         BadRequestException,
       );
     });
+
+    it("makes all copies available when quantity is not given", async () => {
+      await service.create({ ...newGame, quantity: undefined });
+      expect(repo.insert).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 2, quantity: 2 }),
+      );
+    });
+
+    it("rejects more available copies than owned copies", async () => {
+      await expect(
+        service.create({ ...newGame, quantity: 3 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repo.insert).not.toHaveBeenCalled();
+    });
   });
 
   describe("update (WF-05)", () => {
     it("refuses to rename a game to a title used by another game", async () => {
-      repo.findOne.mockResolvedValue({ id: 2, title: "Catan" });
+      repo.findOne.mockResolvedValue({ id: 2, title: "Carcassonne" });
       await expect(
-        service.update(1, { title: "Catan" }),
+        service.update(1, { title: "Carcassonne" }),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repo.update).not.toHaveBeenCalled();
     });
 
-    it("updates the number of copies of a game", async () => {
-      repo.findOne.mockResolvedValue(null);
+    it("updates the number of copies and broadcasts the new state", async () => {
       await service.update(1, { amount: 3, quantity: 1 });
       expect(repo.update).toHaveBeenCalledWith(1, { amount: 3, quantity: 1 });
+      expect(gateway.sendGameChanges).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses to lower the number of copies below the available ones", async () => {
+      await expect(service.update(1, { amount: 1 })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 for a game that does not exist", async () => {
+      repo.findOneBy.mockResolvedValue(null);
+      await expect(service.update(9, { amount: 1 })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 });
