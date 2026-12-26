@@ -1,44 +1,71 @@
-import { IRental } from "@/interfaces/rental"
+import { IRental } from "@/interfaces/rental";
 
+/** Column and direction of sorting in the rental list */
 export type SortConfig = {
-  key: 'rentedAt' | 'title' | 'index';
-  direction: 'asc' | 'desc';
-}
+  key: "rentedAt" | "title" | "index";
+  direction: "asc" | "desc";
+};
 
-export type SearchType = 'index' | 'title' | 'date';
+/** Field searched in the rental list */
+export type SearchType = "index" | "title" | "date";
+
+/** Operations on rentals sent through the /rentals namespace */
+export type RentalActionType = "add" | "return" | "delete";
+
+/** Operations on the waiting queue */
+export type QueueActionType = "getQueueStatus" | "joinQueue" | "leaveQueue";
 
 /**
- * Rentals context type
- * @param {IRental[]} rentals - Rentals
- * @param {boolean} loading - Loading
- * @param {function} rentalAction - Action on Rental, "add", "return" and "delete", with data, and success and error handlers
- * @param {function} queueAction - Action on Queue, "getQueueStatus", "joinQueue", "leaveQueue"
- * @param {function} onQueueJoined - Subscribe to queueJoined event for specific game
- * @param {function} onQueueUpdated - Subscribe to queueUpdated event for specific game
- * @param {function} onAutoRented - Subscribe to autoRented event for specific game
- * @param {SortConfig} sortConfig - Sort config
- * @param {function} setSortConfig - Set sort config
- * @param {string} searchQuery - Search query
- * @param {function} setSearchQuery - Set search query
- * @param {SearchType} searchType - Search type
- * @param {function} setSearchType - Set search type
- * @param {IRental[]} filteredAndSortedRentals - Filtered and sorted rentals
+ * Answer of the server to a queue operation
+ * (queueStatus, joinQueueStatus, leaveQueueStatus)
  */
-export type RentalsContextType = {
-    rentals: IRental[]
-    loading: boolean
-    rentalAction: (action: "add" | "return" | "delete", data: Partial<IRental>, handleSuccess: () => any, handleError: (val: Error) => any) => void
-    queueAction: (action: "getQueueStatus" | "joinQueue" | "leaveQueue", data: { gameId: number }, handleSuccess: (res: any) => void, handleError?: (error: Error) => void) => void
-    onQueueJoined: (gameId: number, handler: (data: { position: number }) => void) => () => void
-    onQueueUpdated: (gameId: number, handler: (data: { position: number }) => void) => () => void
-    onAutoRented: (gameId: number, handler: () => void) => () => void
-    sortConfig: SortConfig
-    setSortConfig: (config: SortConfig) => void
-    searchQuery: string
-    setSearchQuery: (query: string) => void
-    searchType: SearchType
-    setSearchType: (type: SearchType) => void
-    filteredAndSortedRentals: IRental[]
-}
+export type QueueResponse = {
+  status: number;
+  message?: string;
+  inQueue?: boolean;
+  position?: number;
+};
 
-export type Rent = Omit<IRental, 'id' | 'returnedAt'>
+/** Position of the user in the queue for a game */
+export type QueuePosition = { position: number };
+
+/** Data of a new rental (id and return date are set by the server) */
+export type Rent = Omit<IRental, "id" | "returnedAt">;
+
+/** Values provided by RentalsContext */
+export type RentalsContextType = {
+  rentals: IRental[];
+  loading: boolean;
+  /** Sends a rental operation and calls one of the handlers with the result */
+  rentalAction: (
+    action: RentalActionType,
+    data: Partial<IRental>,
+    handleSuccess: () => void,
+    handleError: (error: Error) => void,
+  ) => void;
+  /** Sends a queue operation and passes the answer of the server */
+  queueAction: (
+    action: QueueActionType,
+    data: { gameId: number },
+    handleSuccess: (res: QueueResponse) => void,
+    handleError?: (error: Error) => void,
+  ) => void;
+  /** Subscriptions to queue events of one game; return an unsubscribe function */
+  onQueueJoined: (
+    gameId: number,
+    handler: (data: QueuePosition) => void,
+  ) => () => void;
+  onQueueUpdated: (
+    gameId: number,
+    handler: (data: QueuePosition) => void,
+  ) => () => void;
+  onAutoRented: (gameId: number, handler: () => void) => () => void;
+  sortConfig: SortConfig;
+  setSortConfig: (config: SortConfig) => void;
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+  searchType: SearchType;
+  setSearchType: (type: SearchType) => void;
+  /** Rentals after searching and sorting */
+  filteredAndSortedRentals: IRental[];
+};

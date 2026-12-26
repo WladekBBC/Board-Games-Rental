@@ -1,48 +1,36 @@
-'use client'
+"use client";
 
-import { useGames } from '@/contexts/GamesContext'
-import { useLang } from '@/contexts/LanguageContext'
-import { SingleGame } from '@/components/Game/SingleGame'
-import { useAuth } from '@/contexts/AuthContext'
-import { Perms } from '@/interfaces/perms'
-import { SearchBar } from '@/components/Helpers/SearchBar'
-import { GameForm } from '@/components/Game/GameForm'
-import { Spinner } from '@/components/Messages/Spinner'
-import { useLoading } from '@/contexts/LoadingContext'
+import { useAuth } from "@/contexts/AuthContext";
+import { useLang } from "@/contexts/LanguageContext";
+import { useLoading } from "@/contexts/LoadingContext";
+import { Perms } from "@/interfaces/perms";
+import { GameForm } from "@/components/Game/GameForm";
+import GameList from "@/components/HomePage/GameList";
+import { Spinner } from "@/components/Messages/Spinner";
 
+/**
+ * Catalogue management for Admin (WF-04 - WF-06): form for a new game
+ * and the catalogue with edit and delete actions.
+ * Other roles are redirected by the middleware.
+ * @returns {JSX.Element} games page
+ */
 export default function GamesPage() {
-  const { searchType, searchQuery, SearchedGames, setSearchType, setSearchQuery } = useGames()
-  const { permissions } = useAuth()
-  const { language } = useLang()
-  const { loading } = useLoading()
+  const { permissions } = useAuth();
+  const { loading } = useLoading();
+  const { language } = useLang();
 
-  if(!loading && permissions == Perms.A)
-    return (
-      <div className="container mx-auto px-4 py-8">
-        <h1 className="text-3xl font-bold mb-8">{language.manageGame}</h1>
+  if (loading || permissions !== Perms.A) return <Spinner />;
 
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 mb-8">
-          <h2 className="text-xl font-semibold mb-4">{language.addNewGame}</h2>
-          <GameForm/>
-        </div>
-        <SearchBar
-          options={[
-            { value: 'title', label: language.searchByTitle },
-            { value: 'category', label: language.searchByCategory }
-          ]}
-          value={searchQuery}
-          onValueChange={setSearchQuery}
-          selected={searchType}
-          onSelectChange={val => setSearchType(val as typeof searchType)}
-          placeholder={searchType === 'title' ? language.searchByTitle : language.searchByCategory}
-          className="mb-4"
-        />
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {SearchedGames.map(game => (
-            <SingleGame game={game} actions={true} key={game.id}/>
-          ))}
-        </div>
-      </div>
-    )
-  return <Spinner/>
-} 
+  return (
+    <div className="container mx-auto px-4 py-8">
+      <h1 className="mb-8 text-3xl font-bold">{language.manageGame}</h1>
+
+      <section className="mb-8 rounded-lg bg-white p-6 shadow-md dark:bg-gray-800">
+        <h2 className="mb-4 text-xl font-semibold">{language.addNewGame}</h2>
+        <GameForm />
+      </section>
+
+      <GameList actions />
+    </div>
+  );
+}

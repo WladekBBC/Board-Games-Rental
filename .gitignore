@@ -68,3 +68,4 @@ materials/Kamień milowy NR 4.pdf
 materials/KamienMilowyNR3.pdf
 materials/praca.tex
 rental-api/load-test/results-*.json
+docker-envs/*.env

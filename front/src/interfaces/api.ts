@@ -1,39 +1,53 @@
 import { getCookie } from "@/app/actions";
 import { getApiUrl } from "@/lib/env";
 
-export interface IUserApi{
-  token: string,
+/** Response of POST /auth/login and POST /auth/register */
+export interface IUserApi {
+  token: string;
 }
 
-export enum Method{
+/** HTTP methods used by the client */
+export enum Method {
   GET = "GET",
   POST = "POST",
   PATCH = "PATCH",
-  DELETE = "DELETE"
+  DELETE = "DELETE",
 }
 
-export const request = async <T> (url: string, method: Method, body?: string, headers?: {[x:string]: string}): Promise<T> =>{
-  const api = getApiUrl();
+/**
+ * Sends a request to the REST API.
+ * The JWT from the session cookie is added to the Authorization header.
+ * @template T - type of the response body
+ * @param {string} url - path of the endpoint, e.g. "games" or "/auth/users"
+ * @param {Method} method - HTTP method
+ * @param {string} [body] - JSON body
+ * @param {Record<string, string>} [headers] - extra headers
+ * @returns {Promise<T>} parsed response (undefined for 204 No Content)
+ * @throws {Error} for a non-2xx status; the status is in error.cause
+ */
+export const request = async <T>(
+  url: string,
+  method: Method,
+  body?: string,
+  headers: Record<string, string> = {},
+): Promise<T> => {
   const path = url.startsWith("/") ? url : `/${url}`;
-  const authCookie = await getCookie('Authorization');
+  const token = (await getCookie("Authorization"))?.value;
 
-  const response = await fetch(`${api}${path}`, {
-    method: method,
+  const response = await fetch(`${getApiUrl()}${path}`, {
+    method,
+    body,
+    mode: "cors",
     headers: {
       "Content-Type": "application/json",
-      ...(authCookie?.value ? { Authorization: authCookie.value } : {}),
+      ...(token ? { Authorization: token } : {}),
       ...headers,
     },
-    body: body,
-    mode:'cors'
   });
 
-  if (response.ok) {
-    if (response.status === 204) {
-      return undefined as T;
-    }
-    return response.json() as Promise<T>;
+  if (!response.ok) {
+    throw new Error(response.statusText, { cause: response.status });
   }
-
-  throw new Error(response.statusText, { cause: response.status })
-}
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+};

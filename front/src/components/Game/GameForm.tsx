@@ -1,158 +1,226 @@
-import { useGames } from "@/contexts/GamesContext"
-import { useLang } from "@/contexts/LanguageContext"
-import { IGame } from "@/interfaces/game"
-import { validateImageUrl } from "@/lib/utils/imageUrlValidator"
-import { useCallback, useEffect, useState } from "react"
-import { imageLoader } from "@/lib/utils/imageLoader"
-import Image from 'next/image'
-import { CustomFormInput } from "../Helpers/FormInput"
-import { useMessage } from "@/contexts/MessageContext"
+import { ChangeEvent, FormEvent, useEffect, useState } from "react";
+import Image from "next/image";
+import { useGames } from "@/contexts/GamesContext";
+import { useLang } from "@/contexts/LanguageContext";
+import { useMessage } from "@/contexts/MessageContext";
+import { IGame } from "@/interfaces/game";
+import { NewGame } from "@/types/gameContext";
+import { imageLoader } from "@/lib/utils/imageLoader";
+import { validateImageUrl } from "@/lib/utils/imageUrlValidator";
+import { CustomFormInput } from "../Helpers/FormInput";
 
-type GameFormType = {
-    game?: IGame
-    onClose?: () => void
-}
-
-const defaultGame: Omit<IGame, 'id'> = { 
-    title: "",
-    description: "",
-    imageUrl: "",
-    amount: 1,
-    quantity: 1, 
-    category: "",
-    ages: "",
-    players: "",
-    time: ""
+type GameFormProps = {
+  /** Game to edit; without it the form adds a new game */
+  game?: IGame;
+  onClose?: () => void;
 };
 
-export const GameForm = ({ game, onClose }: GameFormType) => {
-    const { addGame, updateGame } = useGames()
-    const [isProcessing, setIsProcessing] = useState(false)
-    const { language } = useLang()
-    const { showError } = useMessage()
-    const [formData, setFormData] = useState<Omit<IGame, 'id'>>(game || defaultGame)
-    const [isImageValid, setIsImageValid] = useState(true)
+const EMPTY_GAME: NewGame = {
+  title: "",
+  description: "",
+  imageUrl: "",
+  category: "",
+  amount: 1,
+  quantity: 1,
+  ages: "",
+  players: "",
+  time: "",
+};
 
-    const validatePhoto = useCallback(() => {
-        void validateImageUrl(formData.imageUrl).then((res) => {
-            setIsImageValid(res.isValid)
-            if (!res.isValid) {
-                showError(language[res.error as keyof typeof language])
-            }
-        })
-    }, [formData.imageUrl, language, showError])
+/** Time without typing after which the image address is checked */
+const IMAGE_CHECK_DELAY = 500;
 
-    useEffect(() => {
-        if (formData.imageUrl) {
-            validatePhoto()
-        } else {
-            setIsImageValid(true);
-        }
-    }, [formData.imageUrl, validatePhoto]) 
+/**
+ * Form for adding (WF-04) and editing (WF-05) a game, used by Admin.
+ * A new game has all copies available. When editing, the number of
+ * available copies can be changed but never above the number of copies -
+ * the API checks the same rule.
+ * The cover address is checked after the user stops typing.
+ * @param {GameFormProps} props - edited game and close handler
+ * @returns {JSX.Element} form
+ */
+export const GameForm = ({ game, onClose }: GameFormProps) => {
+  const { addGame, updateGame } = useGames();
+  const { language } = useLang();
+  const { showError } = useMessage();
+  const [data, setData] = useState<NewGame>(game ?? EMPTY_GAME);
+  const [imageValid, setImageValid] = useState(true);
+  const [sending, setSending] = useState(false);
+  const editing = Boolean(game);
 
-    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-        e.preventDefault()
-        setIsProcessing(true)
-
-        try {
-            if (game) {
-                await updateGame({id: game.id, ...formData});
-                if (onClose) onClose();
-            } else {
-                const nextGame = { ...formData, quantity: formData.amount };
-                await addGame(nextGame);
-                setFormData(defaultGame);
-            }
-        } catch (err) {
-            if (err instanceof Error && err.cause === 400) {
-                showError(language.gameExistError)
-            } else if (game) {
-                showError(language.editGameError)
-            } else {
-                showError(language.addGameError)
-            }
-        } finally {
-            setIsProcessing(false)
-        }
+  useEffect(() => {
+    if (!data.imageUrl) {
+      setImageValid(true);
+      return;
     }
-
-    const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        const newAmount = +e.target.value;
-        setFormData(prev => {
-            let newQuantity = prev.quantity;
-            if (!game) { 
-                newQuantity = newAmount;
-            } else { 
-                if (newAmount < prev.quantity) {
-                    newQuantity = newAmount; 
-                }
-            }
-            return {
-                ...prev,
-                amount: newAmount,
-                quantity: newQuantity
-            };
-        });
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void validateImageUrl(data.imageUrl).then((result) => {
+        if (cancelled) return;
+        setImageValid(result.isValid);
+        if (!result.isValid && result.error) {
+          showError(language[result.error as keyof typeof language]);
+        }
+      });
+    }, IMAGE_CHECK_DELAY);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
     };
+  }, [data.imageUrl, language, showError]);
 
-    return (
-        <form onSubmit={handleSubmit} className="space-y-4">
-            <CustomFormInput name="title" label={language.gameTitle} type="text" value={formData.title} changeHandler={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))} />
-            <CustomFormInput name="description" label={language.gameDesc} lenght={500} type="textarea" value={formData.description} changeHandler={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))} />
-            <CustomFormInput name="imageUrl" label={language.gameImageUrl} type="url" value={formData.imageUrl} changeHandler={(e) => setFormData(prev => ({ ...prev, imageUrl: e.target.value }))} />
-            {formData.imageUrl && isImageValid && (
-                <div className="mt-2 relative h-48 w-full">
-                    <Image
-                        loader={imageLoader}
-                        src={formData.imageUrl}
-                        alt="Podgląd obrazu"
-                        width={800}
-                        height={400}
-                        className="object-cover w-full h-full rounded-md"
-                        onError={() => {
-                            setIsImageValid(false);
-                            showError(language.invalidImageUrl);
-                        }}
-                    />
-                </div>
-            )}
-            {!isImageValid && formData.imageUrl && ( 
-              <p className="mt-1 text-sm text-red-600">
-                {language.invalidImageUrl} 
-              </p>
-            )}
-            <CustomFormInput name="category" label={language.gameCategory} type="text" value={formData.category} changeHandler={(e) => setFormData(prev => ({ ...prev, category: e.target.value }))} />
-            
-            <CustomFormInput name="amount" label={language.gameNumber} type="number" min={1} value={formData.amount} changeHandler={handleAmountChange} />
-            
-            {game && (
-                <CustomFormInput name="quantity" label={language.gameAvailableNumber} type="number" min={0} max={formData.amount} value={formData.quantity} changeHandler={(e) => setFormData(prev => ({ ...prev, quantity: +e.target.value }))} />
-            )}
+  /** Returns a change handler for a text field */
+  const setField =
+    (field: keyof NewGame) =>
+    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setData((prev) => ({ ...prev, [field]: e.target.value }));
 
-            <div className="w-100 flex flex-row flex-wrap justify-evenly">
-                <CustomFormInput name="ages" label={language.gameAges} type="string" value={formData.ages} changeHandler={(e) => setFormData(prev => ({ ...prev, ages: e.target.value }))} required={false}/>
+  const setAmount = (
+    e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ) => {
+    const amount = Number(e.target.value);
+    setData((prev) => ({
+      ...prev,
+      amount,
+      // a new game: all copies available; an edit: never more than owned
+      quantity: editing ? Math.min(prev.quantity, amount) : amount,
+    }));
+  };
 
-                <CustomFormInput name="players" label={language.gamePlayers} type="string" value={formData.players} changeHandler={(e) => setFormData(prev => ({ ...prev, players: e.target.value }))} required={false}/>
+  const stockValid =
+    data.amount >= 1 && data.quantity >= 0 && data.quantity <= data.amount;
+  const complete =
+    data.title.trim() &&
+    data.description.trim() &&
+    data.category.trim() &&
+    data.imageUrl.trim();
 
-                <CustomFormInput name="time" label={language.gameTime} type="string" value={formData.time} changeHandler={(e) => setFormData(prev => ({ ...prev, time: e.target.value }))} required={false}/>
-            </div>
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSending(true);
+    try {
+      if (game) {
+        await updateGame({ ...data, id: game.id });
+        onClose?.();
+      } else {
+        await addGame({ ...data, quantity: data.amount });
+        setData(EMPTY_GAME);
+      }
+    } catch (err) {
+      const status = err instanceof Error ? err.cause : undefined;
+      if (status === 409) showError(language.gameExistError);
+      else showError(editing ? language.editGameError : language.addGameError);
+    } finally {
+      setSending(false);
+    }
+  };
 
-            <button
-                type="submit"
-                disabled={
-                    isProcessing ||
-                    !isImageValid ||
-                    !formData.title ||
-                    !formData.category ||
-                    !formData.imageUrl || 
-                    !formData.description ||
-                    formData.amount < 1 ||
-                    (game && formData.quantity > formData.amount) || 
-                    (game && formData.quantity < 0) 
-                }
-                className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50">
-                {game ? language.save : language.addGame}
-            </button>
-        </form>
-    );
-}
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <CustomFormInput
+        name="title"
+        label={language.gameTitle}
+        type="text"
+        value={data.title}
+        changeHandler={setField("title")}
+      />
+      <CustomFormInput
+        name="description"
+        label={language.gameDesc}
+        type="textarea"
+        lenght={500}
+        value={data.description}
+        changeHandler={setField("description")}
+      />
+      <CustomFormInput
+        name="imageUrl"
+        label={language.gameImageUrl}
+        type="url"
+        value={data.imageUrl}
+        changeHandler={setField("imageUrl")}
+      />
+      {data.imageUrl && imageValid && (
+        <div className="relative mt-2 h-48 w-full">
+          <Image
+            loader={imageLoader}
+            src={data.imageUrl}
+            alt={data.title || language.gameImageUrl}
+            width={800}
+            height={400}
+            className="h-full w-full rounded-md object-cover"
+            onError={() => {
+              setImageValid(false);
+              showError(language.invalidImageUrl);
+            }}
+          />
+        </div>
+      )}
+      {data.imageUrl && !imageValid && (
+        <p className="mt-1 text-sm text-red-600">{language.invalidImageUrl}</p>
+      )}
+      <CustomFormInput
+        name="category"
+        label={language.gameCategory}
+        type="text"
+        value={data.category}
+        changeHandler={setField("category")}
+      />
+      <CustomFormInput
+        name="amount"
+        label={language.gameNumber}
+        type="number"
+        min={1}
+        value={data.amount}
+        changeHandler={setAmount}
+      />
+      {editing && (
+        <CustomFormInput
+          name="quantity"
+          label={language.gameAvailableNumber}
+          type="number"
+          min={0}
+          max={data.amount}
+          value={data.quantity}
+          changeHandler={(e) =>
+            setData((prev) => ({ ...prev, quantity: Number(e.target.value) }))
+          }
+        />
+      )}
+
+      <div className="flex flex-row flex-wrap justify-evenly gap-2">
+        <CustomFormInput
+          name="ages"
+          label={language.gameAges}
+          type="text"
+          value={data.ages}
+          changeHandler={setField("ages")}
+          required={false}
+        />
+        <CustomFormInput
+          name="players"
+          label={language.gamePlayers}
+          type="text"
+          value={data.players}
+          changeHandler={setField("players")}
+          required={false}
+        />
+        <CustomFormInput
+          name="time"
+          label={language.gameTime}
+          type="text"
+          value={data.time}
+          changeHandler={setField("time")}
+          required={false}
+        />
+      </div>
+
+      <button
+        type="submit"
+        disabled={sending || !imageValid || !complete || !stockValid}
+        className="flex w-full justify-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
+      >
+        {editing ? language.save : language.addGame}
+      </button>
+    </form>
+  );
+};
