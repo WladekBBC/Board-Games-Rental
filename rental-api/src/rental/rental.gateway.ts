@@ -31,13 +31,6 @@ export const RENTAL_STAFF: Perms[] = [Perms.R, Perms.A];
 /** Roles allowed to delete a rental record. */
 export const RENTAL_ADMIN: Perms[] = [Perms.A];
 
-/**
- * Builds the name of the private room of a single user.
- * Every authenticated socket joins its own room on connection,
- * so queue notifications can be delivered to that user only.
- * @param userId - id of the user
- * @returns room name
- */
 /** Data attached to an authenticated socket on connection */
 interface SocketData {
   user?: JwtPayload;
@@ -46,6 +39,13 @@ interface SocketData {
 /** Socket of the rentals namespace with typed socket.data */
 type AuthSocket = Socket<any, any, any, SocketData>;
 
+/**
+ * Builds the name of the private room of a single user.
+ * Every authenticated socket joins its own room on connection,
+ * so queue notifications can be delivered to that user only.
+ * @param userId - id of the user
+ * @returns room name
+ */
 export const userRoom = (userId: number): string => `user:${userId}`;
 
 @WebSocketGateway({ namespace: "rentals", cors: corsOption })
@@ -400,7 +400,10 @@ export class RentalGateway implements OnGatewayConnection {
   }
 
   /**
-   * Deletes a rental created by mistake (Admin only)
+   * Deletes a rental created by mistake (Admin only).
+   * Deleting a rental that is still open gives its copy back to the
+   * catalogue, so the stock stays equal to the number of open rentals;
+   * the copy then goes to the first user in the queue, as after a return.
    * @param id - id of the rental
    * @param client - socket of the admin
    */
@@ -412,8 +415,34 @@ export class RentalGateway implements OnGatewayConnection {
     if (!this.authorize(client, RENTAL_ADMIN, "deleteStatus")) return;
 
     try {
-      await this.rentalRepo.delete({ id });
+      const rental = await this.rentalRepo.findOneBy({ id });
+      if (!rental) {
+        client.emit("deleteStatus", {
+          status: 404,
+          message: "Rental not found",
+        });
+        return;
+      }
+
+      const deleted = await this.rentalRepo.delete({ id });
+      if (!deleted.affected) {
+        client.emit("deleteStatus", {
+          status: 404,
+          message: "Rental not found",
+        });
+        return;
+      }
       this.sendRentalDeleted(id);
+
+      if (!rental.returnedAt) {
+        await this.gameRepo.increment({ id: rental.game.id }, "quantity", 1);
+        const game = await this.gameRepo.findOneByOrFail({
+          id: rental.game.id,
+        });
+        this.gamesGateway.sendGameChanges(game);
+        await this.rentToFirstInQueue(game);
+      }
+
       client.emit("deleteStatus", { status: 200, message: "ok" });
     } catch {
       client.emit("deleteStatus", {

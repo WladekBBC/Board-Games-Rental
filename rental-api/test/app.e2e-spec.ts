@@ -323,6 +323,22 @@ describe("Board Games Rental API (e2e)", () => {
       expect((await call(admin, "delete", { id: rentalId })).status).toBe(200);
     });
 
+    it("gives the copy back when the admin deletes an open rental", async () => {
+      const all = await request(app.getHttpServer())
+        .get("/rental")
+        .set("Authorization", tokens.admin)
+        .expect(200);
+      const open = (
+        all.body as { id: number; returnedAt: string | null }[]
+      ).find((r) => r.returnedAt === null);
+      expect(open).toBeDefined();
+
+      const stock = waitFor<{ quantity: number }>(games, "gameQuantityChange");
+      expect((await call(admin, "delete", { id: open!.id })).status).toBe(200);
+      expect((await stock).quantity).toBe(1);
+      expect((await call(admin, "delete", { id: open!.id })).status).toBe(404);
+    });
+
     it("hides the rental list from a regular user", () =>
       request(app.getHttpServer())
         .get("/rental")

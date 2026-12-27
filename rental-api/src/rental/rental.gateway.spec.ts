@@ -162,15 +162,49 @@ describe("RentalGateway", () => {
       expect(rentalRepo.delete).not.toHaveBeenCalled();
     });
 
-    it("allows Admin to delete a rental", async () => {
+    it("allows Admin to delete a returned rental without changing the stock", async () => {
+      rentalRepo.findOneBy.mockResolvedValue({
+        id: 5,
+        returnedAt: new Date(),
+        game,
+      });
+      rentalRepo.delete.mockResolvedValue({ affected: 1 });
       const { socket, emitted } = fakeSocket(admin);
+
       await gateway.removeRental(5, socket as never);
+
       expect(lastStatus(emitted, "deleteStatus").status).toBe(200);
       expect(roomEmits).toContainEqual({
         room: STAFF_ROOM,
         event: "rentalDeleted",
         payload: 5,
       });
+      expect(gameRepo.increment).not.toHaveBeenCalled();
+    });
+
+    it("gives the copy back when Admin deletes an open rental", async () => {
+      rentalRepo.findOneBy.mockResolvedValue({ id: 6, returnedAt: null, game });
+      rentalRepo.delete.mockResolvedValue({ affected: 1 });
+      gameRepo.findOneByOrFail.mockResolvedValue({ ...game, quantity: 2 });
+      const { socket, emitted } = fakeSocket(admin);
+
+      await gateway.removeRental(6, socket as never);
+
+      expect(lastStatus(emitted, "deleteStatus").status).toBe(200);
+      expect(gameRepo.increment).toHaveBeenCalledWith({ id: 1 }, "quantity", 1);
+      expect(gamesGateway.sendGameChanges).toHaveBeenCalledWith(
+        expect.objectContaining({ quantity: 2 }),
+      );
+    });
+
+    it("returns 404 when the rental does not exist", async () => {
+      rentalRepo.findOneBy.mockResolvedValue(null);
+      const { socket, emitted } = fakeSocket(admin);
+
+      await gateway.removeRental(99, socket as never);
+
+      expect(lastStatus(emitted, "deleteStatus").status).toBe(404);
+      expect(rentalRepo.delete).not.toHaveBeenCalled();
     });
   });
 
